@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>DeskFlow Socket Test</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 20px; background: #f5f5f5; }
+    .box { background: white; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
+    label { display: block; margin: 8px 0 4px; font-weight: 600; }
+    input, button { padding: 8px; font-size: 14px; }
+    input { width: 320px; }
+    button { cursor: pointer; margin-right: 8px; }
+    #log { background: #111; color: #0f0; padding: 12px; border-radius: 6px;
+           height: 280px; overflow-y: auto; font-family: monospace; font-size: 12px; }
+    .err { color: #f55; }
+    .ok { color: #6f6; }
+  </style>
+</head>
+<body>
+  <h2>DeskFlow Socket Test</h2>
+
+  <div class="box">
+    <label>Access Token (paste from /api/v1/auth/login response)</label>
+    <input id="token" placeholder="eyJhbGciOi..." style="width: 520px"/>
+    <br/><br/>
+    <button onclick="connect()">Connect</button>
+    <button onclick="disconnect()">Disconnect</button>
+    <button onclick="syncSnapshot()">Sync Snapshot (ack)</button>
+    <button onclick="joinTestTicket()">Join Ticket Room</button>
+    <button onclick="onclickTyping()">Send typing</button>
+  </div>
+
+  <div class="box">
+    <label>Ticket ID to join</label>
+    <input id="ticketId" placeholder="24-char ObjectId"/>
+  </div>
+
+  <div class="box">
+    <label>Event Log</label>
+    <div id="log"></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    let socket = null;
+
+    function log(msg, cls = '') {
+      const el = document.getElementById('log');
+      const div = document.createElement('div');
+      if (cls) div.className = cls;
+      div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      el.appendChild(div);
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function connect() {
+      const token = document.getElementById('token').value.trim();
+      if (!token) return log('Paste a token first', 'err');
+
+      socket = io({
+        auth: { token },
+        reconnection: true,
+        reconnectionAttempts: 5,
+      });
+
+      socket.on('connect', () => {
+        log('Connected: ' + socket.id, 'ok');
+        socket.emit('ticket:join', document.getElementById('ticketId').value.trim(), (ack) => {
+          log('ticket:join ack: ' + JSON.stringify(ack));
+        });
+      });
+
+      socket.on('ticket:created', (p) => log('ticket:created -> ' + JSON.stringify(p), 'ok'));
+      socket.on('ticket:updated', (p) => log('ticket:updated -> ' + JSON.stringify(p), 'ok'));
+      socket.on('comment:added', (p) => log('comment:added -> ' + JSON.stringify(p), 'ok'));
+      socket.on('ticket:typing', (p) => log('ticket:typing -> ' + JSON.stringify(p)));
+      socket.on('presence:agents', (p) => log('presence:agents -> ' + JSON.stringify(p)));
+      socket.on('disconnect', (r) => log('Disconnected: ' + r, 'err'));
+      socket.on('connect_error', (e) => log('connect_error: ' + e.message, 'err'));
+    }
+
+    function disconnect() {
+      if (socket) socket.disconnect();
+    }
+
+    function syncSnapshot() {
+      if (!socket) return log('Not connected', 'err');
+      socket.emit('sync:snapshot', (ack) => {
+        log('sync:snapshot ack: ' + JSON.stringify(ack, null, 2), 'ok');
+      });
+    }
+
+    function joinTestTicket() {
+      if (!socket) return log('Not connected', 'err');
+      const id = document.getElementById('ticketId').value.trim();
+      socket.emit('ticket:join', id, (ack) => log('join ack: ' + JSON.stringify(ack)));
+    }
+
+    function onclickTyping() {
+      if (!socket) return log('Not connected', 'err');
+      const id = document.getElementById('ticketId').value.trim();
+      socket.emit('ticket:typing', { ticketId: id, isTyping: true });
+      setTimeout(() => socket.emit('ticket:typing', { ticketId: id, isTyping: false }), 1500);
+    }
+  </script>
+</body>
+</html>
