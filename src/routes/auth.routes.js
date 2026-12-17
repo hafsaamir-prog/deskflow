@@ -7,6 +7,7 @@ const auth = require('../middleware/auth');
 const { loginRateLimit } = require('../middleware/rateLimit');
 
 router.post('/register-tenant', validate(registerTenant), ctrl.registerTenant);
+router.post('/register', validate(registerTenant), ctrl.registerTenant);
 router.post('/login', loginRateLimit, validate(login), ctrl.login);
 router.post('/refresh', ctrl.refresh);
 router.post('/logout', auth, ctrl.logout);
