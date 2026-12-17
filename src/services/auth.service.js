@@ -43,23 +43,30 @@ async function registerTenant({ tenantName, tenantSlug, adminName, adminEmail, a
 }
 
 async function login({ email, password }) {
-  // email is unique per tenant — but login is by email only.
-  // If duplicates across tenants, pick first; better: require tenant slug. For simplicity here, pick first match.
-  const user = await User.findOne({ email }).setOptions({ tenantContext: { tenantId: null } , bypassTenant: true });
-  // NOTE: tenant plugin blocks queries without tenantId. For login we use a raw query:
-  const rawUser = user || (await User.collection.findOne({ email }));
+  const rawUser = await User.findOne({ email }).setOptions({ bypassTenant: true });
   if (!rawUser) throw new UnauthorizedError('Invalid credentials');
+
   const ok = await bcrypt.compare(password, rawUser.passwordHash);
   if (!ok) throw new UnauthorizedError('Invalid credentials');
 
   const access = signAccess(rawUser);
   const refresh = signRefresh(rawUser);
+
   await User.updateOne(
     { _id: rawUser._id, tenantId: rawUser.tenantId },
     { $set: { refreshTokenHash: hashRefresh(refresh) } }
   ).setOptions({ tenantContext: { tenantId: rawUser.tenantId } });
 
-  return { access, refresh, user: { id: rawUser._id, email: rawUser.email, role: rawUser.role, tenantId: rawUser.tenantId } };
+  return {
+    access,
+    refresh,
+    user: {
+      id: rawUser._id,
+      email: rawUser.email,
+      role: rawUser.role,
+      tenantId: rawUser.tenantId,
+    },
+  };
 }
 
 async function refresh(token) {
@@ -69,9 +76,13 @@ async function refresh(token) {
   } catch (e) {
     throw new UnauthorizedError('Invalid refresh token');
   }
-  const user = await User.findOne({ _id: payload.sub }).setOptions({ tenantContext: { tenantId: payload.tenantId } });
+  const user = await User.findOne({ _id: payload.sub }).setOptions({
+    tenantContext: { tenantId: payload.tenantId },
+  });
   if (!user) throw new NotFoundError('User not found');
-  if (user.refreshTokenHash !== hashRefresh(token)) throw new UnauthorizedError('Refresh token revoked');
+  if (user.refreshTokenHash !== hashRefresh(token)) {
+    throw new UnauthorizedError('Refresh token revoked');
+  }
 
   const access = signAccess(user);
   const newRefresh = signRefresh(user);
@@ -79,6 +90,7 @@ async function refresh(token) {
     { _id: user._id, tenantId: user.tenantId },
     { $set: { refreshTokenHash: hashRefresh(newRefresh) } }
   ).setOptions({ tenantContext: { tenantId: user.tenantId } });
+
   return { access, refresh: newRefresh };
 }
 

@@ -4,13 +4,13 @@ const env = require('../src/config/env');
 const Tenant = require('../src/models/Tenant');
 const User = require('../src/models/User');
 const Ticket = require('../src/models/Ticket');
-
 async function seedTenant(name, slug, password) {
   const tenant = await Tenant.create({ name, slug });
   const passwordHash = await bcrypt.hash(password, 10);
+  const tenantId = tenant._id;
 
   const admin = await User.create({
-    tenantId: tenant._id,
+    tenantId,
     email: `admin@${slug}.com`,
     passwordHash,
     name: `${name} Admin`,
@@ -19,14 +19,14 @@ async function seedTenant(name, slug, password) {
 
   const agents = await Promise.all([
     User.create({
-      tenantId: tenant._id,
+      tenantId,
       email: `agent1@${slug}.com`,
       passwordHash,
       name: `${name} Agent 1`,
       role: 'agent',
     }),
     User.create({
-      tenantId: tenant._id,
+      tenantId,
       email: `agent2@${slug}.com`,
       passwordHash,
       name: `${name} Agent 2`,
@@ -36,14 +36,14 @@ async function seedTenant(name, slug, password) {
 
   const customers = await Promise.all([
     User.create({
-      tenantId: tenant._id,
+      tenantId,
       email: `customer1@${slug}.com`,
       passwordHash,
       name: `${name} Customer 1`,
       role: 'customer',
     }),
     User.create({
-      tenantId: tenant._id,
+      tenantId,
       email: `customer2@${slug}.com`,
       passwordHash,
       name: `${name} Customer 2`,
@@ -54,7 +54,7 @@ async function seedTenant(name, slug, password) {
   const tickets = [];
   for (let i = 1; i <= 5; i++) {
     const t = await Ticket.create({
-      tenantId: tenant._id,
+      tenantId,
       number: i,
       title: `${name} ticket #${i}`,
       description: `Seeded ticket ${i} for ${name}`,
@@ -73,17 +73,16 @@ async function main() {
   await mongoose.connect(env.mongoUri);
   console.log('Connected to MongoDB');
 
-  // Clean slate
   await Promise.all([
     Tenant.deleteMany({}),
-    User.deleteMany({}),
-    Ticket.deleteMany({}),
+    User.deleteMany({}).setOptions({ bypassTenant: true }),
+    Ticket.deleteMany({}).setOptions({ bypassTenant: true }),
   ]);
 
   const password = 'Password123!';
 
-  const acme = await seedTenant('Acme', 'acme', password);
-  const globex = await seedTenant('Globex', 'globex', password);
+  await seedTenant('Acme', 'acme', password);
+  await seedTenant('Globex', 'globex', password);
 
   console.log('\n=== SEED COMPLETE ===');
   console.log('All passwords:', password);

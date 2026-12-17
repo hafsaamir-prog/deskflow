@@ -20,6 +20,6 @@ const ticketSchema = new mongoose.Schema(
 
 ticketSchema.index({ tenantId: 1, number: 1 }, { unique: true });
 ticketSchema.index({ tenantId: 1, status: 1 });
-ticketPlugin(ticketSchema);
+tenantPlugin(ticketSchema);
 
 module.exports = mongoose.model('Ticket', ticketSchema);
